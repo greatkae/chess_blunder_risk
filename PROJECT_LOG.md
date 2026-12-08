@@ -23,6 +23,7 @@ Can a model predict the probability that a player blunders on a given move, from
 | 4 | `features.py` | Stockfish (depth 10, top 5 moves) difficulty features for the position before each move |
 | 5 | `train.py` | Four feature sets x logistic regression and LightGBM; calibration and SHAP charts |
 | 6 | `validate.py` | Blitz-to-rapid/bullet transfer; balanced-positions check |
+| 7 | `validate_month.py` | Train on one month, test on a later month |
 
 Reproduce (from the project folder, environment active):
 
@@ -70,11 +71,12 @@ Full LightGBM: ROC-AUC 0.853, log loss 0.151. Predicted probabilities match actu
 
 **Validation:**
 - Trained on blitz, tested on unseen rapid and bullet: difficulty features reach 4.4x-4.6x random guessing (blitz held-out 5.5x); rating only 1.2x-1.4x. The clock adds little and does not transfer reliably (rapid 4.6x -> 4.5x, bullet 4.4x -> 4.5x), and blitz-trained clock features under-predict rapid and bullet blunder rates.
+- Later month (train on 80% of May 2017 games, test on all of May 2018; 2018 sample: 6,000 games, 380,844 labeled moves, 5.02% blunder rate, features for 1,500 games / 93,447 moves): full LightGBM PR-AUC 0.228 (4.6x random guessing) vs 0.244 (5.1x) on held-out 2017 games; ROC-AUC 0.847 vs 0.853. Mean predicted blunder rate 4.87% vs actual 4.92%, so the probabilities stay calibrated. Rating only 1.3x; rating + difficulty 4.3x; the clock adds about +0.015 PR-AUC, as in 2017.
 - Balanced positions only (best win probability 20%-80%, 113,433 moves): full LightGBM 0.234 PR-AUC (4.85x) vs 0.068 for rating only, so the result does not depend on already-lost positions.
 
 ## Caveats for the write-up
 
-- One month of data so far; later-month validation (2018) is in progress.
+- Later-month validation uses one month (May 2018, about 1,500 games), 12 months after the training month and in the same season. Some of the same players appear in both months.
 - Evaluated games are a self-selected subset of all games.
 - The label uses Lichess's evaluations; features use Stockfish at depth 10 (different engine settings add noise, not leakage).
 - A blunder needs the mover's win probability above 20% before the move, so already-lost positions cannot contain one. Checked with the balanced-positions test.
@@ -84,7 +86,6 @@ Full LightGBM: ROC-AUC 0.853, log loss 0.151. Predicted probabilities match actu
 
 ## Open items
 
-- Later-month validation (2018): `validate_month.py`.
 - Poster charts: rating band, game phase, rating-by-clock heatmap, single-game story.
 - Streamlit app: text input (FEN/PGN) first, then board-picture upload with a confirmation step; SHAP explanation; deploy on Streamlit Community Cloud.
 - README, final deck update, Word write-up.

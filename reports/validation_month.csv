@@ -1,0 +1,17 @@
+features,test,algorithm,n_moves,base_rate,mean_predicted,pr_auc,lift,roc_auc,log_loss
+Rating only,2017-05 held-out games,Logistic regression,37161,0.0483,0.0462,0.0676,1.4,0.5959,0.191
+Rating only,2017-05 held-out games,LightGBM,37161,0.0483,0.0469,0.0644,1.33,0.5843,0.1916
+Rating only,2018-05 (later month),Logistic regression,93447,0.0492,0.0504,0.0656,1.33,0.5834,0.1942
+Rating only,2018-05 (later month),LightGBM,93447,0.0492,0.0506,0.0631,1.28,0.5769,0.1947
+Rating + clock,2017-05 held-out games,Logistic regression,37161,0.0483,0.0463,0.0747,1.55,0.6337,0.1886
+Rating + clock,2017-05 held-out games,LightGBM,37161,0.0483,0.0471,0.0795,1.65,0.657,0.1858
+Rating + clock,2018-05 (later month),Logistic regression,93447,0.0492,0.0508,0.0726,1.47,0.6128,0.1926
+Rating + clock,2018-05 (later month),LightGBM,93447,0.0492,0.0513,0.076,1.54,0.6401,0.1899
+Rating + difficulty,2017-05 held-out games,Logistic regression,37161,0.0483,0.0452,0.1758,3.64,0.7924,0.1662
+Rating + difficulty,2017-05 held-out games,LightGBM,37161,0.0483,0.0453,0.2251,4.66,0.8439,0.1537
+Rating + difficulty,2018-05 (later month),Logistic regression,93447,0.0492,0.0495,0.1742,3.54,0.7908,0.1688
+Rating + difficulty,2018-05 (later month),LightGBM,93447,0.0492,0.0486,0.2136,4.34,0.8418,0.1568
+Rating + difficulty + clock,2017-05 held-out games,Logistic regression,37161,0.0483,0.0455,0.1845,3.82,0.7964,0.1649
+Rating + difficulty + clock,2017-05 held-out games,LightGBM,37161,0.0483,0.0455,0.2444,5.06,0.8528,0.1509
+Rating + difficulty + clock,2018-05 (later month),Logistic regression,93447,0.0492,0.0496,0.1823,3.7,0.7917,0.168
+Rating + difficulty + clock,2018-05 (later month),LightGBM,93447,0.0492,0.0487,0.2282,4.64,0.8472,0.155
