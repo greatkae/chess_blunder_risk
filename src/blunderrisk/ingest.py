@@ -1,9 +1,10 @@
-"""Read a sample of Lichess games that carry engine evaluations and clocks.
+"""Randomly sample Lichess games that carry engine evaluations and clocks.
 
 Usage:
     python src/blunderrisk/ingest.py data/raw/<file>.pgn.zst [max_games]
 """
 import io
+import random
 import sys
 from pathlib import Path
 
@@ -12,16 +13,24 @@ import polars as pl
 import zstandard
 
 
-def iter_games(path):
-    """Stream games from a .pgn.zst file without unpacking it to disk."""
+def iter_game_texts(path):
+    """Stream raw game text from a .pgn.zst file without parsing it.
+
+    A game starts at a line beginning with '[Event '. Splitting on text is far
+    faster than parsing every game, and only games that pass a cheap filter
+    get parsed later.
+    """
     with open(path, "rb") as fh:
         reader = zstandard.ZstdDecompressor().stream_reader(fh)
         text = io.TextIOWrapper(reader, encoding="utf-8", errors="replace")
-        while True:
-            game = chess.pgn.read_game(text)
-            if game is None:
-                return
-            yield game
+        buf = []
+        for line in text:
+            if line.startswith("[Event ") and buf:
+                yield "".join(buf)
+                buf = []
+            buf.append(line)
+        if buf:
+            yield "".join(buf)
 
 
 def to_int(value):
@@ -58,23 +67,41 @@ def move_rows(game):
     return rows if has_eval else []
 
 
-def main(path, max_games=1000):
-    all_rows, kept, scanned = [], 0, 0
-    for game in iter_games(path):
+def main(path, max_games=1000, seed=42):
+    """Uniform random sample of evaluated games across the WHOLE file.
+
+    Uses reservoir sampling: every evaluated game in the file has the same
+    chance of ending up in the sample, however large the file is.
+    """
+    rng = random.Random(seed)
+    reservoir, seen, scanned = [], 0, 0
+    for text in iter_game_texts(path):
         scanned += 1
-        rows = move_rows(game)
+        if "[%eval" in text:
+            seen += 1
+            if len(reservoir) < max_games:
+                reservoir.append(text)
+            else:
+                j = rng.randrange(seen)
+                if j < max_games:
+                    reservoir[j] = text
+        if scanned % 250000 == 0:
+            print(f"scanned {scanned} games, {seen} with evals", flush=True)
+
+    all_rows, kept = [], 0
+    for text in reservoir:
+        game = chess.pgn.read_game(io.StringIO(text))
+        rows = move_rows(game) if game else []
         if rows:
             all_rows.extend(rows)
             kept += 1
-        if scanned % 5000 == 0:
-            print(f"scanned {scanned} games, kept {kept}", flush=True)
-        if kept >= max_games:
-            break
+
     out = Path("data/interim") / (Path(path).name.split(".")[0] + "_sample.parquet")
     out.parent.mkdir(parents=True, exist_ok=True)
     df = pl.DataFrame(all_rows, infer_schema_length=None)
     df.write_parquet(out)
-    print(f"scanned {scanned} games, kept {kept} with evals, {df.height} moves -> {out}")
+    print(f"scanned {scanned} games, {seen} had evals, sampled {kept}, "
+          f"{df.height} moves -> {out}")
     print(df.head())
 
 
