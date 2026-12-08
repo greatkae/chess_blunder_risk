@@ -1,0 +1,11 @@
+streamlit
+streamlit-cropper
+chess
+polars
+lightgbm
+scikit-learn
+shap
+joblib
+matplotlib
+numpy
+pillow

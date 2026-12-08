@@ -40,7 +40,8 @@ def init_worker(depth):
     """Start one Stockfish per worker process."""
     global ENGINE, DEPTH
     DEPTH = depth
-    ENGINE = chess.engine.SimpleEngine.popen_uci(shutil.which("stockfish") or "stockfish")
+    path = shutil.which("stockfish") or ("/usr/games/stockfish" if os.path.exists("/usr/games/stockfish") else "stockfish")
+    ENGINE = chess.engine.SimpleEngine.popen_uci(path)
     ENGINE.configure({"Threads": 1, "Hash": 64})
 
 
@@ -53,8 +54,11 @@ def material_balance(board, side):
     return total
 
 
-def position_features(board):
-    """Difficulty features for the player to move in `board`."""
+def position_features(board, fresh=False):
+    """Difficulty features for the player to move in `board`.
+
+    fresh=True clears the engine's memory first, so the same position always gives
+    the same answer (the app uses this; the training run does not need it)."""
     side = board.turn
     n_legal = board.legal_moves.count()
     row = {
@@ -63,7 +67,8 @@ def position_features(board):
         "n_pieces": len(board.piece_map()),
         "material_balance": material_balance(board, side),
     }
-    infos = ENGINE.analyse(board, chess.engine.Limit(depth=DEPTH), multipv=min(MULTIPV, n_legal))
+    infos = ENGINE.analyse(board, chess.engine.Limit(depth=DEPTH), multipv=min(MULTIPV, n_legal),
+                           game=object() if fresh else None)
     cps = [i["score"].pov(side).score(mate_score=10000) for i in infos]
     wps = [win_prob(c) for c in cps]
     row["best_cp"] = cps[0]

@@ -1,5 +1,7 @@
 data/
-models/
+models/*
+!models/blunder_lgbm.joblib
+!models/board_classifier.joblib
 .venv/
 __pycache__/
 .DS_Store
