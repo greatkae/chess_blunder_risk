@@ -1,5 +1,5 @@
 import streamlit as st
-from ui import REPO_URL, eyebrow, footer, lead, text_cards
+from ui import BLOG_URL, REPO_URL, eyebrow, footer, lead, text_cards
 
 eyebrow("About")
 st.title("About this project")
@@ -30,6 +30,7 @@ st.markdown("""
 - Engine: [Stockfish](https://stockfishchess.org).
 - Piece artwork used to train the board reader comes from the open-source Lichess piece sets.
 """)
-if REPO_URL:
-    st.link_button("View the code on GitHub", REPO_URL)
+b1, b2, _ = st.columns([1, 1, 2])
+b1.link_button("Read the project blog", BLOG_URL)
+b2.link_button("View the code on GitHub", REPO_URL)
 footer()

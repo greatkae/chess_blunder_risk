@@ -8,6 +8,8 @@ website:
   description: "Building a model that predicts when chess players blunder"
   navbar:
     right:
+      - text: "Open the app"
+        href: https://kwakuschessapp.streamlit.app
       - about.qmd
       - icon: github
         href: https://github.com/greatkae/chess_blunder_risk

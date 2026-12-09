@@ -5,7 +5,8 @@ import streamlit as st
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = ROOT / "reports"
-REPO_URL = ""          # paste the GitHub link here, for example https://github.com/<name>/chess-blunder-risk
+REPO_URL = "https://github.com/greatkae/chess_blunder_risk"
+BLOG_URL = "https://greatkae.github.io/chess_blunder_risk"
 
 CSS = """
 <style>
