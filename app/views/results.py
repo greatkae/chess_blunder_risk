@@ -35,7 +35,7 @@ st.header("Does it hold up?")
 t1, t2, t3, t4 = st.tabs(["Other time controls", "A different month", "Balanced positions", "The clock"])
 with t1:
     st.write("I trained on blitz games and tested on rapid and bullet games the model never saw. Difficulty features keep "
-             "a lift of 4.4x to 5.5x. Rating alone stays at 1.2x to 1.4x. Clock features transfer unreliably: "
+             "a lift of 4.4x to 5.5x. Rating alone stays at 1.1x to 1.4x. Clock features transfer unreliably: "
              "a blitz-trained model under-predicts blunder rates in rapid and bullet.")
     figure("validation_timecontrol.png", "Transfer from blitz to other time controls.")
 with t2:
