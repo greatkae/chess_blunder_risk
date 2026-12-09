@@ -1,0 +1,8 @@
+Metadata-Version: 2.4
+Name: blunderrisk
+Version: 0.1.0
+Summary: Predict the probability that a chess player blunders on a given move.
+Requires-Python: >=3.9
+Requires-Dist: chess
+Requires-Dist: zstandard
+Requires-Dist: polars
