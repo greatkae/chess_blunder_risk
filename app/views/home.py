@@ -15,7 +15,7 @@ st.write("")
 stat_cards([
     ("1.25M", "moves labeled from 20,000 random Lichess games"),
     ("4.7%", "of moves are blunders, about 1 in 21"),
-    ("5x", "better at finding risky moves than rating alone (1.3x)"),
+    ("5x", "better than random guessing at ranking risky moves. Rating alone reaches 1.3x."),
     ("3", "separate checks that the result holds up"),
 ])
 

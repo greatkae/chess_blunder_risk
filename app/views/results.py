@@ -21,7 +21,7 @@ if csv.exists():
     df.columns = ["Features", "Model", "PR-AUC", "ROC-AUC", "Log loss", "Brier"]
     st.dataframe(df, hide_index=True, use_container_width=True)
 st.write("Rating alone is nearly uninformative (0.064). The clock adds a little (0.080). Position difficulty "
-         "multiplies the score by about three (0.225), and the full model reaches 0.244. LightGBM beats logistic regression "
+         "multiplies the score by about three (0.225), and the full model reaches 0.244, 3.8 times the rating-only score. LightGBM beats logistic regression "
          "once difficulty is included, which suggests the features interact.")
 
 st.header("What drives the estimate")
