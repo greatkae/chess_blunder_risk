@@ -1,7 +1,0 @@
-features,test,algorithm,n_moves,base_rate,mean_predicted,pr_auc,lift,roc_auc,log_loss
-Rating only,Balanced positions,Logistic regression,22224,0.0483,0.0453,0.0709,1.47,0.6061,0.1904
-Rating only,Balanced positions,LightGBM,22224,0.0483,0.0458,0.068,1.41,0.5957,0.191
-Rating + difficulty,Balanced positions,Logistic regression,22224,0.0483,0.0444,0.1932,4.0,0.8083,0.1631
-Rating + difficulty,Balanced positions,LightGBM,22224,0.0483,0.0446,0.2133,4.42,0.8277,0.1578
-Rating + difficulty + clock,Balanced positions,Logistic regression,22224,0.0483,0.0438,0.1995,4.13,0.8123,0.1621
-Rating + difficulty + clock,Balanced positions,LightGBM,22224,0.0483,0.0447,0.2341,4.85,0.8364,0.155

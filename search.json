@@ -1,0 +1,191 @@
+[
+  {
+    "objectID": "about.html",
+    "href": "about.html",
+    "title": "About",
+    "section": "",
+    "text": "I’m Kwaku Agyeman-Manu Junior, a Data Science student at Brigham Young University-Idaho with a minor in Business Analytics.\nThis blog documents my senior project: a model that estimates how likely a chess player is to blunder on the next move, and an app that reads the position from a screenshot. The four posts cover the data, the model, the validation, and the app.\nGame data comes from the Lichess open database, released under CC0. Position analysis uses Stockfish."
+  },
+  {
+    "objectID": "posts/02-position-difficulty-model/index.html",
+    "href": "posts/02-position-difficulty-model/index.html",
+    "title": "Part 2: The Position Matters More Than the Player",
+    "section": "",
+    "text": "Part 1 produced 1.25 million labeled moves with a blunder rate of 4.56%. This post covers the model: what goes into it, how I scored it, and what it learned."
+  },
+  {
+    "objectID": "posts/02-position-difficulty-model/index.html#three-kinds-of-information",
+    "href": "posts/02-position-difficulty-model/index.html#three-kinds-of-information",
+    "title": "Part 2: The Position Matters More Than the Player",
+    "section": "Three kinds of information",
+    "text": "Three kinds of information\nRating. Both players’ ratings.\nClock. Seconds left, the share of the game’s time left, and the time control.\nPosition difficulty. Before each move, I asked Stockfish for its top five moves at depth 10 and summarized the result:\n\n\n\n\n\n\n\nFeature\nWhat it captures\n\n\n\n\nwp_range_top5\nWin-probability gap between the best and fifth-best move\n\n\ngap_best_second\nHow far the best move is ahead of the second best\n\n\nn_good_moves\nHow many of the top five are within 10 points of the best\n\n\nbest_wp\nWin probability if the player finds the best move\n\n\nn_legal, n_pieces, material_balance, in_check, ply\nBasic facts about the board and the stage of the game\n\n\n\nEngine analysis is slow, so I ran it on 3,000 of the 20,000 games. That covered 188,226 positions and took 62 minutes on a MacBook Air with six workers."
+  },
+  {
+    "objectID": "posts/02-position-difficulty-model/index.html#keeping-the-future-out-of-the-model",
+    "href": "posts/02-position-difficulty-model/index.html#keeping-the-future-out-of-the-model",
+    "title": "Part 2: The Position Matters More Than the Player",
+    "section": "Keeping the future out of the model",
+    "text": "Keeping the future out of the model\nA prediction is useful only if every input exists before the move. Two details needed care.\nThe clock. Lichess records the time left after each move, which already includes how long the player thought. I used the player’s previous reading instead. White and Black alternate, so that reading sits two rows back:\npl.col(\"clock_sec\").cast(pl.Float64).shift(2).over(\"game_id\").alias(\"clock_prev\")\nThe split. Moves from the same game are related. If some landed in training and others in testing, the model could score well by recognizing the game. I split by game, so each game sits entirely on one side."
+  },
+  {
+    "objectID": "posts/02-position-difficulty-model/index.html#choosing-the-right-score",
+    "href": "posts/02-position-difficulty-model/index.html#choosing-the-right-score",
+    "title": "Part 2: The Position Matters More Than the Player",
+    "section": "Choosing the right score",
+    "text": "Choosing the right score\nWith a blunder rate near 5%, a model that always answers “no blunder” is about 95% accurate and has no value. I used PR-AUC, which rewards a model for ranking real blunders near the top. Random guessing scores the blunder rate itself, which is 0.048 on the test games. Dividing a model’s score by that number gives its lift over guessing."
+  },
+  {
+    "objectID": "posts/02-position-difficulty-model/index.html#results",
+    "href": "posts/02-position-difficulty-model/index.html#results",
+    "title": "Part 2: The Position Matters More Than the Player",
+    "section": "Results",
+    "text": "Results\nI fit a logistic regression and a LightGBM model on four sets of features:\n\nPR-AUC on held-out games. Random guessing scores 0.048.\n\n\nFeatures\nLogistic regression\nLightGBM\nLightGBM lift\n\n\n\n\nRating only\n0.068\n0.064\n1.3x\n\n\nRating + clock\n0.075\n0.080\n1.6x\n\n\nRating + difficulty\n0.176\n0.225\n4.7x\n\n\nRating + difficulty + clock\n0.184\n0.244\n5.1x\n\n\n\n\n\n\nWhat each group of features adds.\n\n\nThree findings stand out:\n\nRating alone says little about a single move. Its lift is 1.3x. Stronger players blunder less on average, and that average gives little help in picking out which move will be the mistake.\nDifficulty carries most of the signal. Adding it to rating takes the lift from 1.3x to 4.7x.\nLightGBM pulls ahead once difficulty is included. The gap over logistic regression suggests that the features interact and that their effects are nonlinear.\n\nThe full LightGBM model also reaches a ROC-AUC of 0.853. Given one random blunder and one random safe move, it ranks the blunder as riskier about 85% of the time.\nThis agrees with earlier research. Anderson, Kleinberg and Mullainathan (2016) also found that position difficulty dominated blunder prediction."
+  },
+  {
+    "objectID": "posts/02-position-difficulty-model/index.html#what-drives-the-predictions",
+    "href": "posts/02-position-difficulty-model/index.html#what-drives-the-predictions",
+    "title": "Part 2: The Position Matters More Than the Player",
+    "section": "What drives the predictions",
+    "text": "What drives the predictions\n\n\n\nAverage influence of each feature, measured with SHAP.\n\n\nThe top feature by a wide margin is wp_range_top5, the spread between the best and fifth-best move. When the spread is small, the player has several safe options. When it is large, only a few moves hold the position together, and choosing outside them is costly.\nI used SHAP here because the difficulty features overlap, which makes the logistic regression’s odds ratios unstable.\nNext: one good test score is a starting point. In Part 3 I try to break the model."
+  },
+  {
+    "objectID": "posts/04-screenshot-app/index.html",
+    "href": "posts/04-screenshot-app/index.html",
+    "title": "Part 4: From Screenshot to Blunder Risk",
+    "section": "",
+    "text": "The first three posts built and tested a model that estimates blunder risk. A saved model file is hard for anyone else to use, so the last step was an app. I wanted the input to be as easy as possible: upload a picture of the board."
+  },
+  {
+    "objectID": "posts/04-screenshot-app/index.html#step-1-find-the-board",
+    "href": "posts/04-screenshot-app/index.html#step-1-find-the-board",
+    "title": "Part 4: From Screenshot to Blunder Risk",
+    "section": "Step 1: Find the board",
+    "text": "Step 1: Find the board\nA screenshot usually includes menus, clocks and empty space, so the app first has to locate the board. I used the board’s own geometry. An 8x8 grid produces nine evenly spaced lines in each direction, and very little else on a screen does.\nThe code measures edge strength across the image, searches for the window whose nine lines are strongest, and then checks that the squares inside alternate between two colors. If the box is off, the user can drag it into place."
+  },
+  {
+    "objectID": "posts/04-screenshot-app/index.html#step-2-read-the-pieces",
+    "href": "posts/04-screenshot-app/index.html#step-2-read-the-pieces",
+    "title": "Part 4: From Screenshot to Blunder Risk",
+    "section": "Step 2: Read the pieces",
+    "text": "Step 2: Read the pieces\nThe board is cut into 64 squares, and a small neural network assigns each square to one of 13 classes: six white pieces, six black pieces, or empty.\nI generated the training images by rendering 41 open-source Lichess piece styles on many board colors. I added the things real screenshots contain: move highlights, legal-move dots, coordinate letters, blur, noise, and crops that are a few pixels off.\nOne preprocessing step helps a single model work across board themes. Each square is compared with its own background color:\ndiff = (raw - np.median(border, axis=0))\nThis removes most of the board’s color and leaves the shape of the piece. Absolute brightness goes in as a separate input so the model can tell White’s pieces from Black’s."
+  },
+  {
+    "objectID": "posts/04-screenshot-app/index.html#step-3-let-the-user-correct-it",
+    "href": "posts/04-screenshot-app/index.html#step-3-let-the-user-correct-it",
+    "title": "Part 4: From Screenshot to Blunder Risk",
+    "section": "Step 3: Let the user correct it",
+    "text": "Step 3: Let the user correct it\nThe reader can be wrong, and one misread piece changes the whole position. The app redraws the board it read, highlights any square with confidence below 85%, and lets the user fix a square by hand. It also refuses to score an illegal position, such as one with a missing king.\nA picture leaves out some information. The user supplies whose turn it is and the move number, and the app assumes that castling and en passant are unavailable."
+  },
+  {
+    "objectID": "posts/04-screenshot-app/index.html#step-4-estimate-and-explain",
+    "href": "posts/04-screenshot-app/index.html#step-4-estimate-and-explain",
+    "title": "Part 4: From Screenshot to Blunder Risk",
+    "section": "Step 4: Estimate and explain",
+    "text": "Step 4: Estimate and explain\nStockfish analyzes the position at depth 10, the same setting used in training. The model combines that with the ratings and the clock, then returns three things: the risk, a SHAP chart of what raised or lowered it, and a curve showing how the risk changes with time left.\nIn the screenshot above, a 1500-rated player in a quiet Italian opening has a 0.6% risk. All five of the engine’s top moves are nearly equal, so a large mistake is unlikely."
+  },
+  {
+    "objectID": "posts/04-screenshot-app/index.html#where-the-model-gets-it-wrong",
+    "href": "posts/04-screenshot-app/index.html#where-the-model-gets-it-wrong",
+    "title": "Part 4: From Screenshot to Blunder Risk",
+    "section": "Where the model gets it wrong",
+    "text": "Where the model gets it wrong\nThe app also exposed a limit in my definition of difficulty. This is one of its built-in examples, with White to move:\n\n\n\nWhite to move. Rxd1 wins a rook.\n\n\nWhite can capture a free rook, and most players would see it at once. The model gives a 1500-rated player with 1:30 left in a 3+0 blitz game a 21% blunder risk.\nThe features explain why. The best move is far better than every alternative, so the position looks dangerous: one right answer, and everything else is costly. The features measure how much a mistake costs. They contain nothing about how easy the right move is to see. An obvious recapture and a deep tactical idea can look the same to this model."
+  },
+  {
+    "objectID": "posts/04-screenshot-app/index.html#what-i-would-build-next",
+    "href": "posts/04-screenshot-app/index.html#what-i-would-build-next",
+    "title": "Part 4: From Screenshot to Blunder Risk",
+    "section": "What I would build next",
+    "text": "What I would build next\n\nFeatures for how visible the best move is. Whether it is a capture, a check, or a recapture, and how deep the engine must search before finding it.\nA test on real screenshots. The reader was developed on rendered boards. A labeled set of real screenshots, using piece styles left out of training, would give an accuracy figure I can stand behind.\nMore months of data, to cover different seasons and more recent players."
+  },
+  {
+    "objectID": "posts/04-screenshot-app/index.html#what-i-learned",
+    "href": "posts/04-screenshot-app/index.html#what-i-learned",
+    "title": "Part 4: From Screenshot to Blunder Risk",
+    "section": "What I learned",
+    "text": "What I learned\n\nThe label is a modeling decision. Defining a blunder by win probability shaped every result after it, including the blind spot I tested in Part 3.\nSimple baselines make results meaningful. A PR-AUC of 0.244 means little alone. Next to 0.048 for guessing and 0.064 for rating, it tells a story.\nUsing the model teaches you things the metrics hide. The difficulty signal held in every Part 3 test, and one rook endgame still showed me what the features were missing.\n\nThe same approach applies to other rare, costly events, such as customer churn and fraud: define the event carefully, use only what is known beforehand, and test where the model might fail.\nThe full code is on GitHub. To run the app locally, install the requirements and Stockfish, then:\nstreamlit run app/app.py"
+  },
+  {
+    "objectID": "posts/01-defining-a-blunder/index.html",
+    "href": "posts/01-defining-a-blunder/index.html",
+    "title": "Part 1: Turning 11.7 Million Chess Games into a Blunder Dataset",
+    "section": "",
+    "text": "I play a lot of chess, and like everyone who plays, I blunder. For my senior project I wanted to know whether those mistakes are predictable:\nThis first post covers the data and the label. Both decisions shape everything that follows."
+  },
+  {
+    "objectID": "posts/01-defining-a-blunder/index.html#the-data",
+    "href": "posts/01-defining-a-blunder/index.html#the-data",
+    "title": "Part 1: Turning 11.7 Million Chess Games into a Blunder Dataset",
+    "section": "The data",
+    "text": "The data\nLichess publishes every rated game played on its site as monthly compressed files. I used May 2017, which holds 11,693,919 games. Each game is a block of text: headers with the ratings and time control, then the moves. Many moves carry the player’s clock, and some games also carry Stockfish evaluations:\n1. e4 { [%eval 0.2] [%clk 0:03:00] } e5 { [%eval 0.25] [%clk 0:03:00] }\nI need the evaluations to judge each move, and only 957,369 games (8.2%) have them."
+  },
+  {
+    "objectID": "posts/01-defining-a-blunder/index.html#sampling-the-whole-month",
+    "href": "posts/01-defining-a-blunder/index.html#sampling-the-whole-month",
+    "title": "Part 1: Turning 11.7 Million Chess Games into a Blunder Dataset",
+    "section": "Sampling the whole month",
+    "text": "Sampling the whole month\nMy first version kept the first 1,000 evaluated games in the file. That was quick, and it was biased toward the start of the month. I replaced it with reservoir sampling, which gives every evaluated game the same chance of selection while reading the file once:\nif len(reservoir) &lt; max_games:\n    reservoir.append(text)\nelse:\n    j = rng.randrange(seen)\n    if j &lt; max_games:\n        reservoir[j] = text\nThe blunder rate moved only from 4.52% to 4.56%. The first sample turned out to be close, and now I have evidence for that.\nThe final sample is 20,000 games and 1,280,566 moves, of which 1,254,154 could be labeled. A move needs an evaluation both before and after it to get a label."
+  },
+  {
+    "objectID": "posts/01-defining-a-blunder/index.html#what-counts-as-a-blunder",
+    "href": "posts/01-defining-a-blunder/index.html#what-counts-as-a-blunder",
+    "title": "Part 1: Turning 11.7 Million Chess Games into a Blunder Dataset",
+    "section": "What counts as a blunder?",
+    "text": "What counts as a blunder?\nEngines score positions in centipawns, or hundredths of a pawn. Raw centipawns make a poor label because their meaning depends on context. Losing three pawns’ worth of evaluation in an equal game is a disaster. Losing the same amount when you are a queen and a rook ahead changes very little.\nI converted each evaluation to a win probability using the curve Lichess publishes:\n\\[\nP(\\text{win}) = \\frac{1}{1 + e^{-0.00368208 \\times \\text{centipawns}}}\n\\]\nA move is a blunder when it lowers the mover’s win probability by more than 20 percentage points. That cutoff is a choice, so I measured how much it matters:\n\n\n\nDrop in win probability\nShare of moves\n\n\n\n\nMore than 10 points\n10.28%\n\n\nMore than 15 points\n6.53%\n\n\nMore than 20 points\n4.56%\n\n\nMore than 30 points\n2.44%\n\n\n\nAt the 20-point cutoff, about 1 move in 22 is a blunder. This makes it a rare-event problem, which affects how I score the models in Part 2."
+  },
+  {
+    "objectID": "posts/01-defining-a-blunder/index.html#first-pattern-the-clock",
+    "href": "posts/01-defining-a-blunder/index.html#first-pattern-the-clock",
+    "title": "Part 1: Turning 11.7 Million Chess Games into a Blunder Dataset",
+    "section": "First pattern: the clock",
+    "text": "First pattern: the clock\n\n\n\nBlunder rate by time left on the player’s clock after the move.\n\n\nPlayers with under 10 seconds left blunder on 8.4% of moves. Players with more than 5 minutes blunder on 3.8%.\nThe chart also has a bump: the rate rises from 4.6% at 30-60 seconds to 5.0% at 1-2 minutes. Splitting by time control explains it.\n\n\n\nThe same chart, split by time control.\n\n\nWithin each time control, the rate falls as time increases, with one small exception in blitz that is within the margin of error. The bump came from mixing different kinds of games. One minute left is most of a bullet game and the final stretch of a rapid game.\nThat gave me two rules for the modeling stage: measure the clock relative to the length of the game, and tell the model which time control it is looking at."
+  },
+  {
+    "objectID": "posts/01-defining-a-blunder/index.html#limits-of-this-data",
+    "href": "posts/01-defining-a-blunder/index.html#limits-of-this-data",
+    "title": "Part 1: Turning 11.7 Million Chess Games into a Blunder Dataset",
+    "section": "Limits of this data",
+    "text": "Limits of this data\n\nSelection. Evaluated games are a self-selected subset, probably games where someone requested analysis. My results describe analyzed games.\nAssociation. This is observational data. Low time and blunders occur together, and the chart alone cannot show that one causes the other.\n\nNext: Part 2 asks which matters most: the player’s rating, the clock, or the position itself.\nThe code is on GitHub."
+  },
+  {
+    "objectID": "posts/03-validation/index.html",
+    "href": "posts/03-validation/index.html",
+    "title": "Part 3: Three Attempts to Break My Model",
+    "section": "",
+    "text": "In Part 2, the full model scored 5.1 times better than random guessing on held-out games. Those games came from the same month as the training data, so I designed three harder tests. Each one targets a specific way the result could be misleading."
+  },
+  {
+    "objectID": "posts/03-validation/index.html#test-1-does-it-work-a-year-later",
+    "href": "posts/03-validation/index.html#test-1-does-it-work-a-year-later",
+    "title": "Part 3: Three Attempts to Break My Model",
+    "section": "Test 1: Does it work a year later?",
+    "text": "Test 1: Does it work a year later?\nThe worry: the model learned something particular to May 2017.\nI ran the same pipeline on May 2018 and scored the 2017-trained model on 93,447 moves from about 1,500 games.\n\n\n\nFull LightGBM model\nMay 2017 (held out)\nMay 2018\n\n\n\n\nPR-AUC\n0.244\n0.228\n\n\nLift over guessing\n5.1x\n4.6x\n\n\nROC-AUC\n0.853\n0.847\n\n\nAverage predicted risk\n4.55%\n4.87%\n\n\nActual blunder rate\n4.83%\n4.92%\n\n\n\n\n\n\nLift by feature set, same month and one year later.\n\n\nResult: it holds, with a small drop. The ranking of the feature sets is the same in both months.\nThe probabilities hold up too. The app shows users a percentage, so that percentage has to mean something:\n\n\n\nPredicted risk against the actual blunder rate, May 2018.\n\n\nPoints on the dashed line are perfectly calibrated. Moves scored near 10% were blunders about 10.7% of the time. The riskiest tenth of moves was slightly overestimated: about 24.5% predicted against 22.6% actual."
+  },
+  {
+    "objectID": "posts/03-validation/index.html#test-2-does-it-work-on-time-controls-it-never-saw",
+    "href": "posts/03-validation/index.html#test-2-does-it-work-on-time-controls-it-never-saw",
+    "title": "Part 3: Three Attempts to Break My Model",
+    "section": "Test 2: Does it work on time controls it never saw?",
+    "text": "Test 2: Does it work on time controls it never saw?\nThe worry: the model memorized the habits of one kind of game.\nI trained on blitz only, then tested on rapid and bullet.\n\n\n\nLightGBM lift\nBlitz (held out)\nRapid (unseen)\nBullet (unseen)\n\n\n\n\nRating only\n1.4x\n1.4x\n1.1x\n\n\nRating + difficulty\n5.5x\n4.6x\n4.4x\n\n\nRating + difficulty + clock\n5.5x\n4.5x\n4.5x\n\n\n\n\n\n\nTrained on blitz, tested on other time controls.\n\n\nResult: difficulty transfers, and the clock is unreliable. A hard position is hard at any speed. Clock features learned from blitz slightly hurt the ranking in rapid and slightly help it in bullet.\nThe probabilities transfer less well than the rankings. With clock features, the blitz-trained model predicted an average risk of 3.3% in rapid, where the actual rate was 4.2%. In bullet it predicted 4.4% against an actual 5.9%. The model behind the app trains on all the time controls together."
+  },
+  {
+    "objectID": "posts/03-validation/index.html#test-3-is-it-just-spotting-lost-positions",
+    "href": "posts/03-validation/index.html#test-3-is-it-just-spotting-lost-positions",
+    "title": "Part 3: Three Attempts to Break My Model",
+    "section": "Test 3: Is it just spotting lost positions?",
+    "text": "Test 3: Is it just spotting lost positions?\nThe worry: my label has a blind spot. A blunder is a drop of more than 20 points, so a player whose win probability is already below 20% cannot blunder by definition. A model could earn easy credit by learning that hopeless positions are always “safe.”\nI repeated the experiment, training and testing only on positions where the best move gives a win probability between 20% and 80%.\n\n\n\nLightGBM, balanced positions\nPR-AUC\nLift\n\n\n\n\nRating only\n0.068\n1.4x\n\n\nRating + difficulty\n0.213\n4.4x\n\n\nRating + difficulty + clock\n0.234\n4.85x\n\n\n\nResult: it holds. The model keeps nearly all its lift when the easy cases are gone."
+  },
+  {
+    "objectID": "posts/03-validation/index.html#what-these-tests-leave-open",
+    "href": "posts/03-validation/index.html#what-these-tests-leave-open",
+    "title": "Part 3: Three Attempts to Break My Model",
+    "section": "What these tests leave open",
+    "text": "What these tests leave open\n\nThe later month is one month, in the same season, and some players probably appear in both.\nClassical games are too few in my sample to support conclusions about them.\nAll the games come from Lichess and all have engine analysis. Other sites and unanalyzed games are untested.\n\nThe tests also changed how I describe the project. The clock looked important in the Part 1 charts. In the model it adds a small amount, and that amount depends on the type of game. Position difficulty is the result that survives every test.\nNext: Part 4 turns the model into an app that reads a chess board from a picture."
+  },
+  {
+    "objectID": "index.html",
+    "href": "index.html",
+    "title": "Blunder Risk",
+    "section": "",
+    "text": "Part 4: From Screenshot to Blunder Risk\n\n\n\napp\n\ncomputer vision\n\npython\n\n\n\n\nBuilding the app: finding a chess board in a picture, reading the pieces, and explaining the estimate.\n\n\n\n\n\n\nDec 8, 2026\n\n\nKwaku Agyeman-Manu Junior\n\n\n\n\n\n\n\n\n\n\n\n\nPart 3: Three Attempts to Break My Model\n\n\n\nmachine learning\n\nvalidation\n\n\n\n\nI tested the model on a later year, on time controls it never saw, and on balanced positions only.\n\n\n\n\n\n\nDec 8, 2026\n\n\nKwaku Agyeman-Manu Junior\n\n\n\n\n\n\n\n\n\n\n\n\nPart 2: The Position Matters More Than the Player\n\n\n\nmachine learning\n\npython\n\n\n\n\nI compared rating, clock, and position difficulty as predictors of blunders. One of them carries most of the signal.\n\n\n\n\n\n\nDec 8, 2026\n\n\nKwaku Agyeman-Manu Junior\n\n\n\n\n\n\n\n\n\n\n\n\nPart 1: Turning 11.7 Million Chess Games into a Blunder Dataset\n\n\n\ndata\n\npython\n\n\n\n\nHow I sampled the Lichess database, defined a blunder, and found the first pattern in the data.\n\n\n\n\n\n\nDec 8, 2026\n\n\nKwaku Agyeman-Manu Junior\n\n\n\n\n\nNo matching items"
+  }
+]

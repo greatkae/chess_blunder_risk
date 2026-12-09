@@ -1,0 +1,541 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss  xmlns:atom="http://www.w3.org/2005/Atom" 
+      xmlns:media="http://search.yahoo.com/mrss/" 
+      xmlns:content="http://purl.org/rss/1.0/modules/content/" 
+      xmlns:dc="http://purl.org/dc/elements/1.1/" 
+      version="2.0">
+<channel>
+<title>Blunder Risk</title>
+<link>https://greatkae.github.io/chess_blunder_risk/</link>
+<atom:link href="https://greatkae.github.io/chess_blunder_risk/index.xml" rel="self" type="application/rss+xml"/>
+<description>Building a model that predicts when chess players blunder</description>
+<generator>quarto-1.11.9</generator>
+<lastBuildDate>Tue, 08 Dec 2026 07:00:00 GMT</lastBuildDate>
+<item>
+  <title>Part 4: From Screenshot to Blunder Risk</title>
+  <dc:creator>Kwaku Agyeman-Manu Junior</dc:creator>
+  <link>https://greatkae.github.io/chess_blunder_risk/posts/04-screenshot-app/</link>
+  <description><![CDATA[ 
+
+
+
+
+
+<p>The first three posts built and tested a model that estimates blunder risk. A saved model file is hard for anyone else to use, so the last step was an app. I wanted the input to be as easy as possible: upload a picture of the board.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://greatkae.github.io/chess_blunder_risk/posts/04-screenshot-app/app_try_it.png" class="img-fluid figure-img" alt="The Try it page. The left side shows the uploaded board with a detected outline. The right side shows rating and clock inputs, a 0.6% blunder risk, and two explanatory charts."></p>
+<figcaption>The app reading an uploaded board image, with the estimate on the right.</figcaption>
+</figure>
+</div>
+<section id="step-1-find-the-board" class="level2">
+<h2 class="anchored" data-anchor-id="step-1-find-the-board">Step 1: Find the board</h2>
+<p>A screenshot usually includes menus, clocks and empty space, so the app first has to locate the board. I used the board’s own geometry. An 8x8 grid produces nine evenly spaced lines in each direction, and very little else on a screen does.</p>
+<p>The code measures edge strength across the image, searches for the window whose nine lines are strongest, and then checks that the squares inside alternate between two colors. If the box is off, the user can drag it into place.</p>
+</section>
+<section id="step-2-read-the-pieces" class="level2">
+<h2 class="anchored" data-anchor-id="step-2-read-the-pieces">Step 2: Read the pieces</h2>
+<p>The board is cut into 64 squares, and a small neural network assigns each square to one of 13 classes: six white pieces, six black pieces, or empty.</p>
+<p>I generated the training images by rendering 41 open-source Lichess piece styles on many board colors. I added the things real screenshots contain: move highlights, legal-move dots, coordinate letters, blur, noise, and crops that are a few pixels off.</p>
+<p>One preprocessing step helps a single model work across board themes. Each square is compared with its own background color:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1">diff <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> (raw <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">-</span> np.median(border, axis<span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span><span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">0</span>))</span></code></pre></div></div>
+<p>This removes most of the board’s color and leaves the shape of the piece. Absolute brightness goes in as a separate input so the model can tell White’s pieces from Black’s.</p>
+</section>
+<section id="step-3-let-the-user-correct-it" class="level2">
+<h2 class="anchored" data-anchor-id="step-3-let-the-user-correct-it">Step 3: Let the user correct it</h2>
+<p>The reader can be wrong, and one misread piece changes the whole position. The app redraws the board it read, highlights any square with confidence below 85%, and lets the user fix a square by hand. It also refuses to score an illegal position, such as one with a missing king.</p>
+<p>A picture leaves out some information. The user supplies whose turn it is and the move number, and the app assumes that castling and en passant are unavailable.</p>
+</section>
+<section id="step-4-estimate-and-explain" class="level2">
+<h2 class="anchored" data-anchor-id="step-4-estimate-and-explain">Step 4: Estimate and explain</h2>
+<p>Stockfish analyzes the position at depth 10, the same setting used in training. The model combines that with the ratings and the clock, then returns three things: the risk, a SHAP chart of what raised or lowered it, and a curve showing how the risk changes with time left.</p>
+<p>In the screenshot above, a 1500-rated player in a quiet Italian opening has a 0.6% risk. All five of the engine’s top moves are nearly equal, so a large mistake is unlikely.</p>
+</section>
+<section id="where-the-model-gets-it-wrong" class="level2">
+<h2 class="anchored" data-anchor-id="where-the-model-gets-it-wrong">Where the model gets it wrong</h2>
+<p>The app also exposed a limit in my definition of difficulty. This is one of its built-in examples, with White to move:</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://greatkae.github.io/chess_blunder_risk/posts/04-screenshot-app/rook_endgame.png" class="img-fluid figure-img" style="width:45.0%" alt="Rook endgame. White has a rook on d5, and Black has an undefended rook on d1 on the same open file."></p>
+<figcaption>White to move. Rxd1 wins a rook.</figcaption>
+</figure>
+</div>
+<p>White can capture a free rook, and most players would see it at once. The model gives a 1500-rated player with 1:30 left in a 3+0 blitz game a <strong>21% blunder risk</strong>.</p>
+<p>The features explain why. The best move is far better than every alternative, so the position looks dangerous: one right answer, and everything else is costly. The features measure <strong>how much a mistake costs</strong>. They contain nothing about <strong>how easy the right move is to see</strong>. An obvious recapture and a deep tactical idea can look the same to this model.</p>
+</section>
+<section id="what-i-would-build-next" class="level2">
+<h2 class="anchored" data-anchor-id="what-i-would-build-next">What I would build next</h2>
+<ol type="1">
+<li><strong>Features for how visible the best move is.</strong> Whether it is a capture, a check, or a recapture, and how deep the engine must search before finding it.</li>
+<li><strong>A test on real screenshots.</strong> The reader was developed on rendered boards. A labeled set of real screenshots, using piece styles left out of training, would give an accuracy figure I can stand behind.</li>
+<li><strong>More months of data,</strong> to cover different seasons and more recent players.</li>
+</ol>
+</section>
+<section id="what-i-learned" class="level2">
+<h2 class="anchored" data-anchor-id="what-i-learned">What I learned</h2>
+<ul>
+<li><strong>The label is a modeling decision.</strong> Defining a blunder by win probability shaped every result after it, including the blind spot I tested in <a href="../../posts/03-validation/index.html">Part 3</a>.</li>
+<li><strong>Simple baselines make results meaningful.</strong> A PR-AUC of 0.244 means little alone. Next to 0.048 for guessing and 0.064 for rating, it tells a story.</li>
+<li><strong>Using the model teaches you things the metrics hide.</strong> The difficulty signal held in every Part 3 test, and one rook endgame still showed me what the features were missing.</li>
+</ul>
+<p>The same approach applies to other rare, costly events, such as customer churn and fraud: define the event carefully, use only what is known beforehand, and test where the model might fail.</p>
+<p>The full code is on <a href="https://github.com/greatkae/chess_blunder_risk">GitHub</a>. To run the app locally, install the requirements and Stockfish, then:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><span class="ex" style="color: null;
+background-color: null;
+font-style: inherit;">streamlit</span> run app/app.py</span></code></pre></div></div>
+
+
+</section>
+
+ ]]></description>
+  <category>app</category>
+  <category>computer vision</category>
+  <category>python</category>
+  <guid>https://greatkae.github.io/chess_blunder_risk/posts/04-screenshot-app/</guid>
+  <pubDate>Tue, 08 Dec 2026 07:00:00 GMT</pubDate>
+  <media:content url="https://greatkae.github.io/chess_blunder_risk/posts/04-screenshot-app/app_try_it.png" medium="image" type="image/png" height="150" width="144"/>
+</item>
+<item>
+  <title>Part 3: Three Attempts to Break My Model</title>
+  <dc:creator>Kwaku Agyeman-Manu Junior</dc:creator>
+  <link>https://greatkae.github.io/chess_blunder_risk/posts/03-validation/</link>
+  <description><![CDATA[ 
+
+
+
+
+
+<p>In <a href="../../posts/02-position-difficulty-model/index.html">Part 2</a>, the full model scored 5.1 times better than random guessing on held-out games. Those games came from the same month as the training data, so I designed three harder tests. Each one targets a specific way the result could be misleading.</p>
+<section id="test-1-does-it-work-a-year-later" class="level2">
+<h2 class="anchored" data-anchor-id="test-1-does-it-work-a-year-later">Test 1: Does it work a year later?</h2>
+<p><strong>The worry:</strong> the model learned something particular to May 2017.</p>
+<p>I ran the same pipeline on May 2018 and scored the 2017-trained model on 93,447 moves from about 1,500 games.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th style="text-align: left;">Full LightGBM model</th>
+<th style="text-align: right;">May 2017 (held out)</th>
+<th style="text-align: right;">May 2018</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">PR-AUC</td>
+<td style="text-align: right;">0.244</td>
+<td style="text-align: right;">0.228</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Lift over guessing</td>
+<td style="text-align: right;">5.1x</td>
+<td style="text-align: right;">4.6x</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ROC-AUC</td>
+<td style="text-align: right;">0.853</td>
+<td style="text-align: right;">0.847</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Average predicted risk</td>
+<td style="text-align: right;">4.55%</td>
+<td style="text-align: right;">4.87%</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Actual blunder rate</td>
+<td style="text-align: right;">4.83%</td>
+<td style="text-align: right;">4.92%</td>
+</tr>
+</tbody>
+</table>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://greatkae.github.io/chess_blunder_risk/posts/03-validation/validation_month.png" class="img-fluid figure-img" alt="Grouped bar chart. The full model has a lift of 5.1x on 2017 held-out games and 4.6x on 2018 games."></p>
+<figcaption>Lift by feature set, same month and one year later.</figcaption>
+</figure>
+</div>
+<p><strong>Result: it holds, with a small drop.</strong> The ranking of the feature sets is the same in both months.</p>
+<p>The probabilities hold up too. The app shows users a percentage, so that percentage has to mean something:</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://greatkae.github.io/chess_blunder_risk/posts/03-validation/calibration_later_month.png" class="img-fluid figure-img" style="width:70.0%" alt="Calibration plot for May 2018. Points follow the diagonal closely, with slight overprediction in the highest-risk group."></p>
+<figcaption>Predicted risk against the actual blunder rate, May 2018.</figcaption>
+</figure>
+</div>
+<p>Points on the dashed line are perfectly calibrated. Moves scored near 10% were blunders about 10.7% of the time. The riskiest tenth of moves was slightly overestimated: about 24.5% predicted against 22.6% actual.</p>
+</section>
+<section id="test-2-does-it-work-on-time-controls-it-never-saw" class="level2">
+<h2 class="anchored" data-anchor-id="test-2-does-it-work-on-time-controls-it-never-saw">Test 2: Does it work on time controls it never saw?</h2>
+<p><strong>The worry:</strong> the model memorized the habits of one kind of game.</p>
+<p>I trained on blitz only, then tested on rapid and bullet.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th style="text-align: left;">LightGBM lift</th>
+<th style="text-align: right;">Blitz (held out)</th>
+<th style="text-align: right;">Rapid (unseen)</th>
+<th style="text-align: right;">Bullet (unseen)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Rating only</td>
+<td style="text-align: right;">1.4x</td>
+<td style="text-align: right;">1.4x</td>
+<td style="text-align: right;">1.1x</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Rating + difficulty</td>
+<td style="text-align: right;">5.5x</td>
+<td style="text-align: right;">4.6x</td>
+<td style="text-align: right;">4.4x</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Rating + difficulty + clock</td>
+<td style="text-align: right;">5.5x</td>
+<td style="text-align: right;">4.5x</td>
+<td style="text-align: right;">4.5x</td>
+</tr>
+</tbody>
+</table>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://greatkae.github.io/chess_blunder_risk/posts/03-validation/validation_timecontrol.png" class="img-fluid figure-img" alt="Grouped bar chart of lift for blitz, rapid and bullet. Difficulty features keep most of their lift on unseen time controls."></p>
+<figcaption>Trained on blitz, tested on other time controls.</figcaption>
+</figure>
+</div>
+<p><strong>Result: difficulty transfers, and the clock is unreliable.</strong> A hard position is hard at any speed. Clock features learned from blitz slightly hurt the ranking in rapid and slightly help it in bullet.</p>
+<p>The probabilities transfer less well than the rankings. With clock features, the blitz-trained model predicted an average risk of 3.3% in rapid, where the actual rate was 4.2%. In bullet it predicted 4.4% against an actual 5.9%. The model behind the app trains on all the time controls together.</p>
+</section>
+<section id="test-3-is-it-just-spotting-lost-positions" class="level2">
+<h2 class="anchored" data-anchor-id="test-3-is-it-just-spotting-lost-positions">Test 3: Is it just spotting lost positions?</h2>
+<p><strong>The worry:</strong> my label has a blind spot. A blunder is a drop of more than 20 points, so a player whose win probability is already below 20% cannot blunder by definition. A model could earn easy credit by learning that hopeless positions are always “safe.”</p>
+<p>I repeated the experiment, training and testing only on positions where the best move gives a win probability between 20% and 80%.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th style="text-align: left;">LightGBM, balanced positions</th>
+<th style="text-align: right;">PR-AUC</th>
+<th style="text-align: right;">Lift</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Rating only</td>
+<td style="text-align: right;">0.068</td>
+<td style="text-align: right;">1.4x</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Rating + difficulty</td>
+<td style="text-align: right;">0.213</td>
+<td style="text-align: right;">4.4x</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Rating + difficulty + clock</td>
+<td style="text-align: right;">0.234</td>
+<td style="text-align: right;">4.85x</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Result: it holds.</strong> The model keeps nearly all its lift when the easy cases are gone.</p>
+</section>
+<section id="what-these-tests-leave-open" class="level2">
+<h2 class="anchored" data-anchor-id="what-these-tests-leave-open">What these tests leave open</h2>
+<ul>
+<li>The later month is one month, in the same season, and some players probably appear in both.</li>
+<li>Classical games are too few in my sample to support conclusions about them.</li>
+<li>All the games come from Lichess and all have engine analysis. Other sites and unanalyzed games are untested.</li>
+</ul>
+<p>The tests also changed how I describe the project. The clock looked important in the Part 1 charts. In the model it adds a small amount, and that amount depends on the type of game. Position difficulty is the result that survives every test.</p>
+<p><strong>Next:</strong> <a href="../../posts/04-screenshot-app/index.html">Part 4</a> turns the model into an app that reads a chess board from a picture.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>machine learning</category>
+  <category>validation</category>
+  <guid>https://greatkae.github.io/chess_blunder_risk/posts/03-validation/</guid>
+  <pubDate>Tue, 08 Dec 2026 07:00:00 GMT</pubDate>
+  <media:content url="https://greatkae.github.io/chess_blunder_risk/posts/03-validation/validation_month.png" medium="image" type="image/png" height="77" width="144"/>
+</item>
+<item>
+  <title>Part 2: The Position Matters More Than the Player</title>
+  <dc:creator>Kwaku Agyeman-Manu Junior</dc:creator>
+  <link>https://greatkae.github.io/chess_blunder_risk/posts/02-position-difficulty-model/</link>
+  <description><![CDATA[ 
+
+
+
+
+
+<p><a href="../../posts/01-defining-a-blunder/index.html">Part 1</a> produced 1.25 million labeled moves with a blunder rate of 4.56%. This post covers the model: what goes into it, how I scored it, and what it learned.</p>
+<section id="three-kinds-of-information" class="level2">
+<h2 class="anchored" data-anchor-id="three-kinds-of-information">Three kinds of information</h2>
+<p><strong>Rating.</strong> Both players’ ratings.</p>
+<p><strong>Clock.</strong> Seconds left, the share of the game’s time left, and the time control.</p>
+<p><strong>Position difficulty.</strong> Before each move, I asked Stockfish for its top five moves at depth 10 and summarized the result:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Feature</th>
+<th style="text-align: left;">What it captures</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><code>wp_range_top5</code></td>
+<td style="text-align: left;">Win-probability gap between the best and fifth-best move</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>gap_best_second</code></td>
+<td style="text-align: left;">How far the best move is ahead of the second best</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>n_good_moves</code></td>
+<td style="text-align: left;">How many of the top five are within 10 points of the best</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><code>best_wp</code></td>
+<td style="text-align: left;">Win probability if the player finds the best move</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><code>n_legal</code>, <code>n_pieces</code>, <code>material_balance</code>, <code>in_check</code>, <code>ply</code></td>
+<td style="text-align: left;">Basic facts about the board and the stage of the game</td>
+</tr>
+</tbody>
+</table>
+<p>Engine analysis is slow, so I ran it on 3,000 of the 20,000 games. That covered 188,226 positions and took 62 minutes on a MacBook Air with six workers.</p>
+</section>
+<section id="keeping-the-future-out-of-the-model" class="level2">
+<h2 class="anchored" data-anchor-id="keeping-the-future-out-of-the-model">Keeping the future out of the model</h2>
+<p>A prediction is useful only if every input exists before the move. Two details needed care.</p>
+<p><strong>The clock.</strong> Lichess records the time left <em>after</em> each move, which already includes how long the player thought. I used the player’s previous reading instead. White and Black alternate, so that reading sits two rows back:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1">pl.col(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"clock_sec"</span>).cast(pl.Float64).shift(<span class="dv" style="color: #AD0000;
+background-color: null;
+font-style: inherit;">2</span>).over(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"game_id"</span>).alias(<span class="st" style="color: #20794D;
+background-color: null;
+font-style: inherit;">"clock_prev"</span>)</span></code></pre></div></div>
+<p><strong>The split.</strong> Moves from the same game are related. If some landed in training and others in testing, the model could score well by recognizing the game. I split by game, so each game sits entirely on one side.</p>
+</section>
+<section id="choosing-the-right-score" class="level2">
+<h2 class="anchored" data-anchor-id="choosing-the-right-score">Choosing the right score</h2>
+<p>With a blunder rate near 5%, a model that always answers “no blunder” is about 95% accurate and has no value. I used PR-AUC, which rewards a model for ranking real blunders near the top. Random guessing scores the blunder rate itself, which is 0.048 on the test games. Dividing a model’s score by that number gives its <strong>lift</strong> over guessing.</p>
+</section>
+<section id="results" class="level2">
+<h2 class="anchored" data-anchor-id="results">Results</h2>
+<p>I fit a logistic regression and a LightGBM model on four sets of features:</p>
+<table class="caption-top table">
+<caption>PR-AUC on held-out games. Random guessing scores 0.048.</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Features</th>
+<th style="text-align: right;">Logistic regression</th>
+<th style="text-align: right;">LightGBM</th>
+<th style="text-align: right;">LightGBM lift</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Rating only</td>
+<td style="text-align: right;">0.068</td>
+<td style="text-align: right;">0.064</td>
+<td style="text-align: right;">1.3x</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Rating + clock</td>
+<td style="text-align: right;">0.075</td>
+<td style="text-align: right;">0.080</td>
+<td style="text-align: right;">1.6x</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Rating + difficulty</td>
+<td style="text-align: right;">0.176</td>
+<td style="text-align: right;">0.225</td>
+<td style="text-align: right;">4.7x</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>Rating + difficulty + clock</strong></td>
+<td style="text-align: right;"><strong>0.184</strong></td>
+<td style="text-align: right;"><strong>0.244</strong></td>
+<td style="text-align: right;"><strong>5.1x</strong></td>
+</tr>
+</tbody>
+</table>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://greatkae.github.io/chess_blunder_risk/posts/02-position-difficulty-model/model_comparison.png" class="img-fluid figure-img" alt="Grouped bar chart of PR-AUC for four feature sets under logistic regression and LightGBM. The largest jump comes from adding difficulty."></p>
+<figcaption>What each group of features adds.</figcaption>
+</figure>
+</div>
+<p>Three findings stand out:</p>
+<ol type="1">
+<li><strong>Rating alone says little about a single move.</strong> Its lift is 1.3x. Stronger players blunder less on average, and that average gives little help in picking out which move will be the mistake.</li>
+<li><strong>Difficulty carries most of the signal.</strong> Adding it to rating takes the lift from 1.3x to 4.7x.</li>
+<li><strong>LightGBM pulls ahead once difficulty is included.</strong> The gap over logistic regression suggests that the features interact and that their effects are nonlinear.</li>
+</ol>
+<p>The full LightGBM model also reaches a ROC-AUC of 0.853. Given one random blunder and one random safe move, it ranks the blunder as riskier about 85% of the time.</p>
+<p>This agrees with earlier research. Anderson, Kleinberg and Mullainathan (2016) also found that position difficulty dominated blunder prediction.</p>
+</section>
+<section id="what-drives-the-predictions" class="level2">
+<h2 class="anchored" data-anchor-id="what-drives-the-predictions">What drives the predictions</h2>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://greatkae.github.io/chess_blunder_risk/posts/02-position-difficulty-model/shap_importance.png" class="img-fluid figure-img" alt="Horizontal bar chart of SHAP importance. wp_range_top5 is highest, then best_wp, mover_elo and ply."></p>
+<figcaption>Average influence of each feature, measured with SHAP.</figcaption>
+</figure>
+</div>
+<p>The top feature by a wide margin is <code>wp_range_top5</code>, the spread between the best and fifth-best move. When the spread is small, the player has several safe options. When it is large, only a few moves hold the position together, and choosing outside them is costly.</p>
+<p>I used SHAP here because the difficulty features overlap, which makes the logistic regression’s odds ratios unstable.</p>
+<p><strong>Next:</strong> one good test score is a starting point. In <a href="../../posts/03-validation/index.html">Part 3</a> I try to break the model.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>machine learning</category>
+  <category>python</category>
+  <guid>https://greatkae.github.io/chess_blunder_risk/posts/02-position-difficulty-model/</guid>
+  <pubDate>Tue, 08 Dec 2026 07:00:00 GMT</pubDate>
+  <media:content url="https://greatkae.github.io/chess_blunder_risk/posts/02-position-difficulty-model/model_comparison.png" medium="image" type="image/png" height="77" width="144"/>
+</item>
+<item>
+  <title>Part 1: Turning 11.7 Million Chess Games into a Blunder Dataset</title>
+  <dc:creator>Kwaku Agyeman-Manu Junior</dc:creator>
+  <link>https://greatkae.github.io/chess_blunder_risk/posts/01-defining-a-blunder/</link>
+  <description><![CDATA[ 
+
+
+
+
+
+<p>I play a lot of chess, and like everyone who plays, I blunder. For my senior project I wanted to know whether those mistakes are predictable:</p>
+<blockquote class="blockquote">
+<p>Can a model estimate the probability that a player blunders on a given move, using only what is known before the move is made?</p>
+</blockquote>
+<p>This first post covers the data and the label. Both decisions shape everything that follows.</p>
+<section id="the-data" class="level2">
+<h2 class="anchored" data-anchor-id="the-data">The data</h2>
+<p>Lichess publishes every rated game played on its site as monthly compressed files. I used May 2017, which holds 11,693,919 games. Each game is a block of text: headers with the ratings and time control, then the moves. Many moves carry the player’s clock, and some games also carry Stockfish evaluations:</p>
+<pre class="text"><code>1. e4 { [%eval 0.2] [%clk 0:03:00] } e5 { [%eval 0.25] [%clk 0:03:00] }</code></pre>
+<p>I need the evaluations to judge each move, and only 957,369 games (8.2%) have them.</p>
+</section>
+<section id="sampling-the-whole-month" class="level2">
+<h2 class="anchored" data-anchor-id="sampling-the-whole-month">Sampling the whole month</h2>
+<p>My first version kept the first 1,000 evaluated games in the file. That was quick, and it was biased toward the start of the month. I replaced it with reservoir sampling, which gives every evaluated game the same chance of selection while reading the file once:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2" style="background: #f1f3f5;"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">if</span> <span class="bu" style="color: null;
+background-color: null;
+font-style: inherit;">len</span>(reservoir) <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;</span> max_games:</span>
+<span id="cb2-2">    reservoir.append(text)</span>
+<span id="cb2-3"><span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">else</span>:</span>
+<span id="cb2-4">    j <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> rng.randrange(seen)</span>
+<span id="cb2-5">    <span class="cf" style="color: #003B4F;
+background-color: null;
+font-weight: bold;
+font-style: inherit;">if</span> j <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">&lt;</span> max_games:</span>
+<span id="cb2-6">        reservoir[j] <span class="op" style="color: #5E5E5E;
+background-color: null;
+font-style: inherit;">=</span> text</span></code></pre></div></div>
+<p>The blunder rate moved only from 4.52% to 4.56%. The first sample turned out to be close, and now I have evidence for that.</p>
+<p>The final sample is 20,000 games and 1,280,566 moves, of which 1,254,154 could be labeled. A move needs an evaluation both before and after it to get a label.</p>
+</section>
+<section id="what-counts-as-a-blunder" class="level2">
+<h2 class="anchored" data-anchor-id="what-counts-as-a-blunder">What counts as a blunder?</h2>
+<p>Engines score positions in centipawns, or hundredths of a pawn. Raw centipawns make a poor label because their meaning depends on context. Losing three pawns’ worth of evaluation in an equal game is a disaster. Losing the same amount when you are a queen and a rook ahead changes very little.</p>
+<p>I converted each evaluation to a win probability using the curve Lichess publishes:</p>
+<p><img src="https://latex.codecogs.com/png.latex?%0AP(%5Ctext%7Bwin%7D)%20=%20%5Cfrac%7B1%7D%7B1%20+%20e%5E%7B-0.00368208%20%5Ctimes%20%5Ctext%7Bcentipawns%7D%7D%7D%0A"></p>
+<p>A move is a blunder when it lowers the mover’s win probability by <strong>more than 20 percentage points</strong>. That cutoff is a choice, so I measured how much it matters:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th style="text-align: left;">Drop in win probability</th>
+<th style="text-align: right;">Share of moves</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">More than 10 points</td>
+<td style="text-align: right;">10.28%</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">More than 15 points</td>
+<td style="text-align: right;">6.53%</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>More than 20 points</strong></td>
+<td style="text-align: right;"><strong>4.56%</strong></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">More than 30 points</td>
+<td style="text-align: right;">2.44%</td>
+</tr>
+</tbody>
+</table>
+<p>At the 20-point cutoff, about 1 move in 22 is a blunder. This makes it a rare-event problem, which affects how I score the models in <a href="../../posts/02-position-difficulty-model/index.html">Part 2</a>.</p>
+</section>
+<section id="first-pattern-the-clock" class="level2">
+<h2 class="anchored" data-anchor-id="first-pattern-the-clock">First pattern: the clock</h2>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://greatkae.github.io/chess_blunder_risk/posts/01-defining-a-blunder/blunder_by_clock.png" class="img-fluid figure-img" alt="Bar chart of blunder rate by time left, from 8.4% under 10 seconds down to 3.8% above 5 minutes, with a small bump at 1 to 2 minutes."></p>
+<figcaption>Blunder rate by time left on the player’s clock after the move.</figcaption>
+</figure>
+</div>
+<p>Players with under 10 seconds left blunder on 8.4% of moves. Players with more than 5 minutes blunder on 3.8%.</p>
+<p>The chart also has a bump: the rate rises from 4.6% at 30-60 seconds to 5.0% at 1-2 minutes. Splitting by time control explains it.</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="https://greatkae.github.io/chess_blunder_risk/posts/01-defining-a-blunder/blunder_by_clock_timecontrol.png" class="img-fluid figure-img" alt="Four bar charts for bullet, blitz, rapid and classical games. Blunder rates generally fall as time left increases in each."></p>
+<figcaption>The same chart, split by time control.</figcaption>
+</figure>
+</div>
+<p>Within each time control, the rate falls as time increases, with one small exception in blitz that is within the margin of error. The bump came from mixing different kinds of games. One minute left is most of a bullet game and the final stretch of a rapid game.</p>
+<p>That gave me two rules for the modeling stage: measure the clock relative to the length of the game, and tell the model which time control it is looking at.</p>
+</section>
+<section id="limits-of-this-data" class="level2">
+<h2 class="anchored" data-anchor-id="limits-of-this-data">Limits of this data</h2>
+<ul>
+<li><strong>Selection.</strong> Evaluated games are a self-selected subset, probably games where someone requested analysis. My results describe analyzed games.</li>
+<li><strong>Association.</strong> This is observational data. Low time and blunders occur together, and the chart alone cannot show that one causes the other.</li>
+</ul>
+<p><strong>Next:</strong> <a href="../../posts/02-position-difficulty-model/index.html">Part 2</a> asks which matters most: the player’s rating, the clock, or the position itself.</p>
+<p>The code is on <a href="https://github.com/greatkae/chess_blunder_risk">GitHub</a>.</p>
+
+
+</section>
+
+ ]]></description>
+  <category>data</category>
+  <category>python</category>
+  <guid>https://greatkae.github.io/chess_blunder_risk/posts/01-defining-a-blunder/</guid>
+  <pubDate>Tue, 08 Dec 2026 07:00:00 GMT</pubDate>
+  <media:content url="https://greatkae.github.io/chess_blunder_risk/posts/01-defining-a-blunder/blunder_by_clock.png" medium="image" type="image/png" height="83" width="144"/>
+</item>
+</channel>
+</rss>
