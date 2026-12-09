@@ -1,0 +1,23 @@
+project:
+  type: website
+
+website:
+  title: "Blunder Risk"
+  # Assumes GitHub Pages from the project repo. Change this if you publish elsewhere.
+  site-url: https://greatkae.github.io/chess_blunder_risk
+  description: "Building a model that predicts when chess players blunder"
+  navbar:
+    right:
+      - about.qmd
+      - icon: github
+        href: https://github.com/greatkae/chess_blunder_risk
+        aria-label: GitHub repository
+      - icon: rss
+        href: index.xml
+        aria-label: RSS feed
+
+format:
+  html:
+    theme: cosmo
+    css: styles.css
+    toc: true

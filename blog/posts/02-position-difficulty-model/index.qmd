@@ -1,0 +1,83 @@
+---
+title: "Part 2: The Position Matters More Than the Player"
+description: "I compared rating, clock, and position difficulty as predictors of blunders. One of them carries most of the signal."
+author: "Kwaku Agyeman-Manu Junior"
+date: "2026-12-08"
+part: 2
+categories:
+  - machine learning
+  - python
+image: model_comparison.png
+image-alt: "Bar chart comparing four feature sets. Scores jump when position difficulty is added."
+---
+
+[Part 1](../01-defining-a-blunder/index.qmd) produced 1.25 million labeled moves with a blunder rate of 4.56%. This post covers the model: what goes into it, how I scored it, and what it learned.
+
+## Three kinds of information
+
+**Rating.** Both players' ratings.
+
+**Clock.** Seconds left, the share of the game's time left, and the time control.
+
+**Position difficulty.** Before each move, I asked Stockfish for its top five moves at depth 10 and summarized the result:
+
+| Feature | What it captures |
+|:--|:--|
+| `wp_range_top5` | Win-probability gap between the best and fifth-best move |
+| `gap_best_second` | How far the best move is ahead of the second best |
+| `n_good_moves` | How many of the top five are within 10 points of the best |
+| `best_wp` | Win probability if the player finds the best move |
+| `n_legal`, `n_pieces`, `material_balance`, `in_check`, `ply` | Basic facts about the board and the stage of the game |
+
+Engine analysis is slow, so I ran it on 3,000 of the 20,000 games. That covered 188,226 positions and took 62 minutes on a MacBook Air with six workers.
+
+## Keeping the future out of the model
+
+A prediction is useful only if every input exists before the move. Two details needed care.
+
+**The clock.** Lichess records the time left *after* each move, which already includes how long the player thought. I used the player's previous reading instead. White and Black alternate, so that reading sits two rows back:
+
+```python
+pl.col("clock_sec").cast(pl.Float64).shift(2).over("game_id").alias("clock_prev")
+```
+
+**The split.** Moves from the same game are related. If some landed in training and others in testing, the model could score well by recognizing the game. I split by game, so each game sits entirely on one side.
+
+## Choosing the right score
+
+With a blunder rate near 5%, a model that always answers "no blunder" is about 95% accurate and has no value. I used PR-AUC, which rewards a model for ranking real blunders near the top. Random guessing scores the blunder rate itself, which is 0.048 on the test games. Dividing a model's score by that number gives its **lift** over guessing.
+
+## Results
+
+I fit a logistic regression and a LightGBM model on four sets of features:
+
+| Features | Logistic regression | LightGBM | LightGBM lift |
+|:--|--:|--:|--:|
+| Rating only | 0.068 | 0.064 | 1.3x |
+| Rating + clock | 0.075 | 0.080 | 1.6x |
+| Rating + difficulty | 0.176 | 0.225 | 4.7x |
+| **Rating + difficulty + clock** | **0.184** | **0.244** | **5.1x** |
+
+: PR-AUC on held-out games. Random guessing scores 0.048.
+
+![What each group of features adds.](model_comparison.png){fig-alt="Grouped bar chart of PR-AUC for four feature sets under logistic regression and LightGBM. The largest jump comes from adding difficulty."}
+
+Three findings stand out:
+
+1. **Rating alone says little about a single move.** Its lift is 1.3x. Stronger players blunder less on average, and that average gives little help in picking out which move will be the mistake.
+2. **Difficulty carries most of the signal.** Adding it to rating takes the lift from 1.3x to 4.7x.
+3. **LightGBM pulls ahead once difficulty is included.** The gap over logistic regression suggests that the features interact and that their effects are nonlinear.
+
+The full LightGBM model also reaches a ROC-AUC of 0.853. Given one random blunder and one random safe move, it ranks the blunder as riskier about 85% of the time.
+
+This agrees with earlier research. Anderson, Kleinberg and Mullainathan (2016) also found that position difficulty dominated blunder prediction.
+
+## What drives the predictions
+
+![Average influence of each feature, measured with SHAP.](shap_importance.png){fig-alt="Horizontal bar chart of SHAP importance. wp_range_top5 is highest, then best_wp, mover_elo and ply."}
+
+The top feature by a wide margin is `wp_range_top5`, the spread between the best and fifth-best move. When the spread is small, the player has several safe options. When it is large, only a few moves hold the position together, and choosing outside them is costly.
+
+I used SHAP here because the difficulty features overlap, which makes the logistic regression's odds ratios unstable.
+
+**Next:** one good test score is a starting point. In [Part 3](../03-validation/index.qmd) I try to break the model.

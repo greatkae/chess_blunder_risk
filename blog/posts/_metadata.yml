@@ -1,0 +1,7 @@
+# options apply to all posts in this folder
+
+# freeze computational output
+freeze: true
+
+# banner across the top of each post
+title-block-banner: true

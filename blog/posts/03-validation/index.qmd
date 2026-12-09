@@ -1,0 +1,80 @@
+---
+title: "Part 3: Three Attempts to Break My Model"
+description: "I tested the model on a later year, on time controls it never saw, and on balanced positions only."
+author: "Kwaku Agyeman-Manu Junior"
+date: "2026-12-08"
+part: 3
+categories:
+  - machine learning
+  - validation
+image: validation_month.png
+image-alt: "Bar chart of lift on held-out 2017 games and on May 2018 games. The pattern is the same in both."
+---
+
+In [Part 2](../02-position-difficulty-model/index.qmd), the full model scored 5.1 times better than random guessing on held-out games. Those games came from the same month as the training data, so I designed three harder tests. Each one targets a specific way the result could be misleading.
+
+## Test 1: Does it work a year later?
+
+**The worry:** the model learned something particular to May 2017.
+
+I ran the same pipeline on May 2018 and scored the 2017-trained model on 93,447 moves from about 1,500 games.
+
+| Full LightGBM model | May 2017 (held out) | May 2018 |
+|:--|--:|--:|
+| PR-AUC | 0.244 | 0.228 |
+| Lift over guessing | 5.1x | 4.6x |
+| ROC-AUC | 0.853 | 0.847 |
+| Average predicted risk | 4.55% | 4.87% |
+| Actual blunder rate | 4.83% | 4.92% |
+
+![Lift by feature set, same month and one year later.](validation_month.png){fig-alt="Grouped bar chart. The full model has a lift of 5.1x on 2017 held-out games and 4.6x on 2018 games."}
+
+**Result: it holds, with a small drop.** The ranking of the feature sets is the same in both months.
+
+The probabilities hold up too. The app shows users a percentage, so that percentage has to mean something:
+
+![Predicted risk against the actual blunder rate, May 2018.](calibration_later_month.png){fig-alt="Calibration plot for May 2018. Points follow the diagonal closely, with slight overprediction in the highest-risk group." width=70%}
+
+Points on the dashed line are perfectly calibrated. Moves scored near 10% were blunders about 10.7% of the time. The riskiest tenth of moves was slightly overestimated: about 24.5% predicted against 22.6% actual.
+
+## Test 2: Does it work on time controls it never saw?
+
+**The worry:** the model memorized the habits of one kind of game.
+
+I trained on blitz only, then tested on rapid and bullet.
+
+| LightGBM lift | Blitz (held out) | Rapid (unseen) | Bullet (unseen) |
+|:--|--:|--:|--:|
+| Rating only | 1.4x | 1.4x | 1.1x |
+| Rating + difficulty | 5.5x | 4.6x | 4.4x |
+| Rating + difficulty + clock | 5.5x | 4.5x | 4.5x |
+
+![Trained on blitz, tested on other time controls.](validation_timecontrol.png){fig-alt="Grouped bar chart of lift for blitz, rapid and bullet. Difficulty features keep most of their lift on unseen time controls."}
+
+**Result: difficulty transfers, and the clock is unreliable.** A hard position is hard at any speed. Clock features learned from blitz slightly hurt the ranking in rapid and slightly help it in bullet.
+
+The probabilities transfer less well than the rankings. With clock features, the blitz-trained model predicted an average risk of 3.3% in rapid, where the actual rate was 4.2%. In bullet it predicted 4.4% against an actual 5.9%. The model behind the app trains on all the time controls together.
+
+## Test 3: Is it just spotting lost positions?
+
+**The worry:** my label has a blind spot. A blunder is a drop of more than 20 points, so a player whose win probability is already below 20% cannot blunder by definition. A model could earn easy credit by learning that hopeless positions are always "safe."
+
+I repeated the experiment, training and testing only on positions where the best move gives a win probability between 20% and 80%.
+
+| LightGBM, balanced positions | PR-AUC | Lift |
+|:--|--:|--:|
+| Rating only | 0.068 | 1.4x |
+| Rating + difficulty | 0.213 | 4.4x |
+| Rating + difficulty + clock | 0.234 | 4.85x |
+
+**Result: it holds.** The model keeps nearly all its lift when the easy cases are gone.
+
+## What these tests leave open
+
+- The later month is one month, in the same season, and some players probably appear in both.
+- Classical games are too few in my sample to support conclusions about them.
+- All the games come from Lichess and all have engine analysis. Other sites and unanalyzed games are untested.
+
+The tests also changed how I describe the project. The clock looked important in the Part 1 charts. In the model it adds a small amount, and that amount depends on the type of game. Position difficulty is the result that survives every test.
+
+**Next:** [Part 4](../04-screenshot-app/index.qmd) turns the model into an app that reads a chess board from a picture.

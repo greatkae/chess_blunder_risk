@@ -1,0 +1,89 @@
+---
+title: "Part 1: Turning 11.7 Million Chess Games into a Blunder Dataset"
+description: "How I sampled the Lichess database, defined a blunder, and found the first pattern in the data."
+author: "Kwaku Agyeman-Manu Junior"
+date: "2026-12-08"
+part: 1
+categories:
+  - data
+  - python
+image: blunder_by_clock.png
+image-alt: "Bar chart of blunder rate by time left on the clock, falling from 8.4% under 10 seconds to 3.8% above 5 minutes."
+---
+
+I play a lot of chess, and like everyone who plays, I blunder. For my senior project I wanted to know whether those mistakes are predictable:
+
+> Can a model estimate the probability that a player blunders on a given move, using only what is known before the move is made?
+
+This first post covers the data and the label. Both decisions shape everything that follows.
+
+## The data
+
+Lichess publishes every rated game played on its site as monthly compressed files. I used May 2017, which holds 11,693,919 games. Each game is a block of text: headers with the ratings and time control, then the moves. Many moves carry the player's clock, and some games also carry Stockfish evaluations:
+
+```text
+1. e4 { [%eval 0.2] [%clk 0:03:00] } e5 { [%eval 0.25] [%clk 0:03:00] }
+```
+
+I need the evaluations to judge each move, and only 957,369 games (8.2%) have them.
+
+## Sampling the whole month
+
+My first version kept the first 1,000 evaluated games in the file. That was quick, and it was biased toward the start of the month. I replaced it with reservoir sampling, which gives every evaluated game the same chance of selection while reading the file once:
+
+```python
+if len(reservoir) < max_games:
+    reservoir.append(text)
+else:
+    j = rng.randrange(seen)
+    if j < max_games:
+        reservoir[j] = text
+```
+
+The blunder rate moved only from 4.52% to 4.56%. The first sample turned out to be close, and now I have evidence for that.
+
+The final sample is 20,000 games and 1,280,566 moves, of which 1,254,154 could be labeled. A move needs an evaluation both before and after it to get a label.
+
+## What counts as a blunder?
+
+Engines score positions in centipawns, or hundredths of a pawn. Raw centipawns make a poor label because their meaning depends on context. Losing three pawns' worth of evaluation in an equal game is a disaster. Losing the same amount when you are a queen and a rook ahead changes very little.
+
+I converted each evaluation to a win probability using the curve Lichess publishes:
+
+$$
+P(\text{win}) = \frac{1}{1 + e^{-0.00368208 \times \text{centipawns}}}
+$$
+
+A move is a blunder when it lowers the mover's win probability by **more than 20 percentage points**. That cutoff is a choice, so I measured how much it matters:
+
+| Drop in win probability | Share of moves |
+|:--|--:|
+| More than 10 points | 10.28% |
+| More than 15 points | 6.53% |
+| **More than 20 points** | **4.56%** |
+| More than 30 points | 2.44% |
+
+At the 20-point cutoff, about 1 move in 22 is a blunder. This makes it a rare-event problem, which affects how I score the models in [Part 2](../02-position-difficulty-model/index.qmd).
+
+## First pattern: the clock
+
+![Blunder rate by time left on the player's clock after the move.](blunder_by_clock.png){fig-alt="Bar chart of blunder rate by time left, from 8.4% under 10 seconds down to 3.8% above 5 minutes, with a small bump at 1 to 2 minutes."}
+
+Players with under 10 seconds left blunder on 8.4% of moves. Players with more than 5 minutes blunder on 3.8%.
+
+The chart also has a bump: the rate rises from 4.6% at 30-60 seconds to 5.0% at 1-2 minutes. Splitting by time control explains it.
+
+![The same chart, split by time control.](blunder_by_clock_timecontrol.png){fig-alt="Four bar charts for bullet, blitz, rapid and classical games. Blunder rates generally fall as time left increases in each."}
+
+Within each time control, the rate falls as time increases, with one small exception in blitz that is within the margin of error. The bump came from mixing different kinds of games. One minute left is most of a bullet game and the final stretch of a rapid game.
+
+That gave me two rules for the modeling stage: measure the clock relative to the length of the game, and tell the model which time control it is looking at.
+
+## Limits of this data
+
+- **Selection.** Evaluated games are a self-selected subset, probably games where someone requested analysis. My results describe analyzed games.
+- **Association.** This is observational data. Low time and blunders occur together, and the chart alone cannot show that one causes the other.
+
+**Next:** [Part 2](../02-position-difficulty-model/index.qmd) asks which matters most: the player's rating, the clock, or the position itself.
+
+The code is on [GitHub](https://github.com/greatkae/chess_blunder_risk).

@@ -1,0 +1,79 @@
+---
+title: "Part 4: From Screenshot to Blunder Risk"
+description: "Building the app: finding a chess board in a picture, reading the pieces, and explaining the estimate."
+author: "Kwaku Agyeman-Manu Junior"
+date: "2026-12-08"
+part: 4
+categories:
+  - app
+  - computer vision
+  - python
+image: app_try_it.png
+image-alt: "The app's Try it page, showing an uploaded board, a blunder risk of 0.6%, and charts explaining the estimate."
+---
+
+The first three posts built and tested a model that estimates blunder risk. A saved model file is hard for anyone else to use, so the last step was an app. I wanted the input to be as easy as possible: upload a picture of the board.
+
+![The app reading an uploaded board image, with the estimate on the right.](app_try_it.png){fig-alt="The Try it page. The left side shows the uploaded board with a detected outline. The right side shows rating and clock inputs, a 0.6% blunder risk, and two explanatory charts."}
+
+## Step 1: Find the board
+
+A screenshot usually includes menus, clocks and empty space, so the app first has to locate the board. I used the board's own geometry. An 8x8 grid produces nine evenly spaced lines in each direction, and very little else on a screen does.
+
+The code measures edge strength across the image, searches for the window whose nine lines are strongest, and then checks that the squares inside alternate between two colors. If the box is off, the user can drag it into place.
+
+## Step 2: Read the pieces
+
+The board is cut into 64 squares, and a small neural network assigns each square to one of 13 classes: six white pieces, six black pieces, or empty.
+
+I generated the training images by rendering 41 open-source Lichess piece styles on many board colors. I added the things real screenshots contain: move highlights, legal-move dots, coordinate letters, blur, noise, and crops that are a few pixels off.
+
+One preprocessing step helps a single model work across board themes. Each square is compared with its own background color:
+
+```python
+diff = (raw - np.median(border, axis=0))
+```
+
+This removes most of the board's color and leaves the shape of the piece. Absolute brightness goes in as a separate input so the model can tell White's pieces from Black's.
+
+## Step 3: Let the user correct it
+
+The reader can be wrong, and one misread piece changes the whole position. The app redraws the board it read, highlights any square with confidence below 85%, and lets the user fix a square by hand. It also refuses to score an illegal position, such as one with a missing king.
+
+A picture leaves out some information. The user supplies whose turn it is and the move number, and the app assumes that castling and en passant are unavailable.
+
+## Step 4: Estimate and explain
+
+Stockfish analyzes the position at depth 10, the same setting used in training. The model combines that with the ratings and the clock, then returns three things: the risk, a SHAP chart of what raised or lowered it, and a curve showing how the risk changes with time left.
+
+In the screenshot above, a 1500-rated player in a quiet Italian opening has a 0.6% risk. All five of the engine's top moves are nearly equal, so a large mistake is unlikely.
+
+## Where the model gets it wrong
+
+The app also exposed a limit in my definition of difficulty. This is one of its built-in examples, with White to move:
+
+![White to move. Rxd1 wins a rook.](rook_endgame.png){fig-alt="Rook endgame. White has a rook on d5, and Black has an undefended rook on d1 on the same open file." width=45%}
+
+White can capture a free rook, and most players would see it at once. The model gives a 1500-rated player with 1:30 left in a 3+0 blitz game a **21% blunder risk**.
+
+The features explain why. The best move is far better than every alternative, so the position looks dangerous: one right answer, and everything else is costly. The features measure **how much a mistake costs**. They contain nothing about **how easy the right move is to see**. An obvious recapture and a deep tactical idea can look the same to this model.
+
+## What I would build next
+
+1. **Features for how visible the best move is.** Whether it is a capture, a check, or a recapture, and how deep the engine must search before finding it.
+2. **A test on real screenshots.** The reader was developed on rendered boards. A labeled set of real screenshots, using piece styles left out of training, would give an accuracy figure I can stand behind.
+3. **More months of data,** to cover different seasons and more recent players.
+
+## What I learned
+
+- **The label is a modeling decision.** Defining a blunder by win probability shaped every result after it, including the blind spot I tested in [Part 3](../03-validation/index.qmd).
+- **Simple baselines make results meaningful.** A PR-AUC of 0.244 means little alone. Next to 0.048 for guessing and 0.064 for rating, it tells a story.
+- **Using the model teaches you things the metrics hide.** The difficulty signal held in every Part 3 test, and one rook endgame still showed me what the features were missing.
+
+The same approach applies to other rare, costly events, such as customer churn and fraud: define the event carefully, use only what is known beforehand, and test where the model might fail.
+
+The full code is on [GitHub](https://github.com/greatkae/chess_blunder_risk). To run the app locally, install the requirements and Stockfish, then:
+
+```bash
+streamlit run app/app.py
+```

@@ -1,0 +1,15 @@
+---
+title: "About"
+about:
+  template: jolla
+  links:
+    - icon: github
+      text: GitHub
+      href: https://github.com/greatkae/chess_blunder_risk
+---
+
+I'm Kwaku Agyeman-Manu Junior, a Data Science student at Brigham Young University-Idaho with a minor in Business Analytics.
+
+This blog documents my senior project: a model that estimates how likely a chess player is to blunder on the next move, and an app that reads the position from a screenshot. The four posts cover the data, the model, the validation, and the app.
+
+Game data comes from the [Lichess open database](https://database.lichess.org), released under CC0. Position analysis uses [Stockfish](https://stockfishchess.org).
